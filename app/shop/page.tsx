@@ -1,169 +1,98 @@
 'use client'
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 
-const initialMenus = [
-  { id: 1, name: 'ข้าวหมูแดง', price: 50, options: ['ไข่ดาว', 'ไข่พะโล้'] },
-  { id: 2, name: 'ข้าวหมูกรอบ', price: 50, options: ['ไข่ดาว'] },
-]
-
-const initialOrders = [
-  { id: 1, menu: 'ข้าวหมูแดง', options: ['ไข่ดาว'], time: '10:30' },
-  { id: 2, menu: 'ข้าวหมูกรอบ', options: [], time: '10:45' },
-]
+interface Shop {
+  id: number;
+  name: string;
+  qrImage: string;
+  ownerPassword: string;
+  orders: number;
+}
 
 export default function ShopPage() {
-  const [menus, setMenus] = useState(initialMenus)
-  const [isOpen, setIsOpen] = useState(true)
+  const [shops, setShops] = useState<Shop[]>([])
+  const [currentShop, setCurrentShop] = useState<Shop | null>(null)
+  const [isRegistering, setIsRegistering] = useState(false)
+  
+  const [shopName, setShopName] = useState('')
   const [password, setPassword] = useState('')
-  const [loggedIn, setLoggedIn] = useState(false)
-  const [newMenu, setNewMenu] = useState({ name: '', price: '', options: '' })
-  const [qrUrl, setQrUrl] = useState('PromptPayQRHere')
-  const [orders] = useState(initialOrders)
+  const [qrBase64, setQrBase64] = useState<string>('')
 
-  function login() {
-    if (password === 'shop1234') {
-      setLoggedIn(true)
-    } else {
-      alert('รหัสผ่านผิดครับ')
+  useEffect(() => {
+    const saved = localStorage.getItem('uni_shops')
+    if (saved) setShops(JSON.parse(saved))
+  }, [])
+
+  // ฟังก์ชันอัปโหลดรูปภาพและแปลงเป็นข้อความ (Base64) เพื่อเก็บในระบบ
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (file) {
+      const reader = new FileReader()
+      reader.onloadend = () => setQrBase64(reader.result as string)
+      reader.readAsDataURL(file)
     }
   }
 
-  function addMenu() {
-    if (!newMenu.name || !newMenu.price) return
-    setMenus(prev => [...prev, {
-      id: Date.now(),
-      name: newMenu.name,
-      price: Number(newMenu.price),
-      options: newMenu.options ? newMenu.options.split(',').map(o => o.trim()) : []
-    }])
-    setNewMenu({ name: '', price: '', options: '' })
+  const register = () => {
+    if (!shopName || !password || !qrBase64) return alert('กรุณากรอกข้อมูลและอัพรูป QR')
+    const newShop = { id: Date.now(), name: shopName, qrImage: qrBase64, ownerPassword: password, orders: 0 }
+    const updated = [...shops, newShop]
+    setShops(updated)
+    localStorage.setItem('uni_shops', JSON.stringify(updated))
+    alert('สร้างร้านสำเร็จ! เข้าระบบได้เลย')
+    setIsRegistering(false)
   }
 
-  function deleteMenu(id: number) {
-    setMenus(prev => prev.filter(m => m.id !== id))
+  const login = () => {
+    const shop = shops.find(s => s.name === shopName && s.ownerPassword === password)
+    if (shop) setCurrentShop(shop)
+    else alert('ชื่อร้านหรือรหัสผิด')
   }
 
-  if (!loggedIn) {
+  if (!currentShop) {
     return (
-      <main className="min-h-screen bg-orange-50 flex items-center justify-center p-6">
-        <div className="bg-white rounded-2xl p-8 w-full max-w-sm shadow">
-          <h1 className="text-2xl font-bold text-center mb-2">เข้าสู่ระบบร้านค้า</h1>
-          <p className="text-center text-gray-400 mb-6">ลาดกระบังชุมพรกินอะไรดี</p>
-          <input
-            type="password"
-            placeholder="รหัสผ่าน"
-            value={password}
-            onChange={e => setPassword(e.target.value)}
-            className="w-full border rounded-xl p-3 mb-4"
-          />
-          <button
-            onClick={login}
-            className="w-full bg-orange-500 text-white rounded-xl py-3 font-bold"
-          >
-            เข้าสู่ระบบ
-          </button>
+      <main className="min-h-screen bg-orange-50 flex items-center justify-center p-6 text-black">
+        <div className="bg-white rounded-3xl p-8 w-full max-w-sm shadow-xl">
+          <h1 className="text-2xl font-bold text-center mb-6 text-orange-600">{isRegistering ? 'สร้างร้านใหม่' : 'เข้าจัดการร้าน'}</h1>
+          <input type="text" placeholder="ชื่อร้านค้า" value={shopName} onChange={e => setShopName(e.target.value)} className="w-full border rounded-2xl p-4 mb-4" />
+          <input type="password" placeholder="รหัสผ่าน" value={password} onChange={e => setPassword(e.target.value)} className="w-full border rounded-2xl p-4 mb-4" />
+          
+          {isRegistering && (
+            <div className="mb-6">
+              <label className="block text-xs font-bold text-gray-400 mb-2 uppercase">เลือกรูป QR พร้อมเพย์ของร้าน</label>
+              <input type="file" accept="image/*" onChange={handleFileChange} className="block w-full text-sm text-slate-500 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100" />
+              {qrBase64 && <img src={qrBase64} className="mt-4 w-32 h-32 mx-auto rounded-xl border-2 border-dashed border-orange-200 object-cover" />}
+            </div>
+          )}
+
+          <button onClick={isRegistering ? register : login} className="w-full bg-orange-500 text-white rounded-2xl py-4 font-bold mb-4">{isRegistering ? 'ยืนยันสร้างร้าน' : 'เข้าระบบ'}</button>
+          <button onClick={() => setIsRegistering(!isRegistering)} className="w-full text-orange-400 text-xs font-bold uppercase tracking-widest">{isRegistering ? 'กลับไปหน้าล็อกอิน' : 'ยังไม่มีร้าน? สมัครที่นี่'}</button>
         </div>
       </main>
     )
   }
 
   return (
-    <main className="min-h-screen bg-orange-50 p-6">
-      <div className="max-w-lg mx-auto">
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-2xl font-bold">ร้านของฉัน</h1>
-            <p className="text-gray-400 text-sm">จัดการเมนูและออเดอร์</p>
+    <main className="min-h-screen bg-gray-50 p-6 text-black">
+      <div className="bg-white p-8 rounded-[40px] shadow-sm mb-6 border-b-4 border-orange-500">
+        <p className="text-gray-400 text-xs font-bold uppercase mb-1">ยินดีต้อนรับ</p>
+        <h1 className="text-3xl font-black text-slate-800">{currentShop.name}</h1>
+        <div className="mt-6 grid grid-cols-2 gap-4">
+          <div className="bg-orange-50 p-4 rounded-2xl">
+            <p className="text-[10px] text-orange-400 font-bold uppercase">ออเดอร์วันนี้</p>
+            <p className="text-2xl font-bold text-orange-600">{currentShop.orders}</p>
           </div>
-          <button
-            onClick={() => setIsOpen(prev => !prev)}
-            className={`px-4 py-2 rounded-full font-bold ${isOpen ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-400'}`}
-          >
-            {isOpen ? '● เปิดร้าน' : '● ปิดร้าน'}
-          </button>
-        </div>
-
-        <div className="bg-white rounded-2xl p-5 shadow mb-6">
-          <p className="font-bold mb-3">QR Code PromptPay ของร้าน</p>
-          <img
-            src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${qrUrl}`}
-            alt="QR"
-            className="mb-3 rounded-xl"
-          />
-          <input
-            type="text"
-            placeholder="วาง PromptPay ของร้าน"
-            value={qrUrl}
-            onChange={e => setQrUrl(e.target.value)}
-            className="w-full border rounded-xl p-3 text-sm"
-          />
-        </div>
-
-        <div className="bg-white rounded-2xl p-5 shadow mb-6">
-          <p className="font-bold mb-3">ออเดอร์วันนี้ ({orders.length})</p>
-          {orders.map(order => (
-            <div key={order.id} className="border-b last:border-0 py-3">
-              <p className="font-bold">{order.menu}</p>
-              {order.options.length > 0 && (
-                <p className="text-sm text-gray-400">+ {order.options.join(', ')}</p>
-              )}
-              <p className="text-xs text-gray-300">{order.time}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="bg-white rounded-2xl p-5 shadow mb-6">
-          <p className="font-bold mb-3">เพิ่มเมนู</p>
-          <input
-            type="text"
-            placeholder="ชื่อเมนู"
-            value={newMenu.name}
-            onChange={e => setNewMenu(prev => ({ ...prev, name: e.target.value }))}
-            className="w-full border rounded-xl p-3 mb-2"
-          />
-          <input
-            type="number"
-            placeholder="ราคา (บาท)"
-            value={newMenu.price}
-            onChange={e => setNewMenu(prev => ({ ...prev, price: e.target.value }))}
-            className="w-full border rounded-xl p-3 mb-2"
-          />
-          <input
-            type="text"
-            placeholder="ตัวเลือก คั่นด้วย , เช่น ไข่ดาว, ไข่พะโล้"
-            value={newMenu.options}
-            onChange={e => setNewMenu(prev => ({ ...prev, options: e.target.value }))}
-            className="w-full border rounded-xl p-3 mb-3"
-          />
-          <button
-            onClick={addMenu}
-            className="w-full bg-orange-500 text-white rounded-xl py-3 font-bold"
-          >
-            เพิ่มเมนู
-          </button>
-        </div>
-
-        <div className="bg-white rounded-2xl shadow overflow-hidden">
-          <p className="font-bold p-5 border-b">เมนูทั้งหมด</p>
-          {menus.map(menu => (
-            <div key={menu.id} className="flex items-center p-4 border-b last:border-0">
-              <div className="flex-1">
-                <p className="font-bold">{menu.name}</p>
-                <p className="text-sm text-orange-500">฿{menu.price}</p>
-                {menu.options.length > 0 && (
-                  <p className="text-xs text-gray-400">{menu.options.join(', ')}</p>
-                )}
-              </div>
-              <button
-                onClick={() => deleteMenu(menu.id)}
-                className="text-red-400 text-sm px-3 py-1 rounded-full bg-red-50"
-              >
-                ลบ
-              </button>
-            </div>
-          ))}
+          <div className="bg-slate-50 p-4 rounded-2xl">
+            <p className="text-[10px] text-slate-400 font-bold uppercase">ค่าคอมมิชชั่นที่ค้าง</p>
+            <p className="text-2xl font-bold text-slate-800">฿{currentShop.orders * 1}</p>
+          </div>
         </div>
       </div>
+      <div className="text-center bg-white p-6 rounded-3xl shadow-sm">
+        <p className="text-gray-400 text-sm mb-3">รูป QR ของคุณที่ลูกค้าจะสแกนจ่าย</p>
+        <img src={currentShop.qrImage} className="w-48 h-48 mx-auto rounded-2xl border object-cover" />
+      </div>
+      <button onClick={() => setCurrentShop(null)} className="w-full mt-8 text-gray-300 text-sm underline font-bold">ออกจากระบบ</button>
     </main>
   )
 }
